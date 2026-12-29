@@ -17,8 +17,8 @@
 const $=id=>document.getElementById(id);
 const THEMES={"Charges and fees":/charge|fee|brokerage|deduct|exit load|dp\b/i,"App performance":/crash|slow|hang|lag|bug|glitch|not (working|loading|opening)/i,"Withdrawals and payments":/withdraw|redeem|redemption|payment|upi|refund|money/i,"Login and KYC":/login|otp|kyc|verif|account open/i,"Support and usability":/support|customer care|help|interface|\bui\b|update/i};
 const FEES={"exit load":/exit ?load/i,"DP charge":/\bdp\b|depository/i,"brokerage":/brokerage/i};
-const BULLETS=["An exit load is a charge that may apply when mutual fund units are redeemed or switched out.","Whether it applies, the rate and the holding period depend on the scheme. Check the scheme documents.","Redemption price = applicable NAV × (1 − exit load).","Illustration only: at a 1% load, redeeming units worth ₹10,000 means ₹100 is deducted.","For SIPs, each instalment has its own purchase date, so some units may attract the load while others do not.","A switch to another scheme is treated as a redemption for exit load purposes."];
-const LINKS=["https://amfiindia.com/investor-corner/knowledge-center/nav-sale-repurchase-price.html","https://amfiindia.com/investor-corner/knowledge-center/net-asset-value.html"];
+const BULLETS=["Brokerage is charged per executed order. Equity delivery and intraday: ₹20 or 0.1% of trade value, whichever is lower. UPI Mandate balance and NRI rates differ.","The minimum is ₹5. For very small trades, Groww's help page says the minimum is the lower of ₹5 or 2.5% of trade value.","F&O orders are charged ₹20 per order.","18% GST applies on brokerage.","Illustration: a ₹10,000 equity order has ₹10 brokerage plus ₹1.80 GST, before other charges.","STT, stamp duty, exchange charges and DP charges (on delivery sells) are separate from brokerage."];
+const LINKS=["https://groww.in/pricing/stocks","https://groww.in/help/stocks/searchable/how-much-is-the-brokerage"];
 const today=new Date().toLocaleDateString('en-CA');
 let data=null;
 const clean=s=>s.replace(/\S+@\S+/g,'[email]').replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi,'[PAN]').replace(/\d{6,}/g,'[number]').replace(/\s+/g,' ').trim();
@@ -46,13 +46,15 @@ $('run').onclick=()=>{const file=$('f').files[0];if(!file)return $('status').tex
   actions=actions||top.map(t=>`Triage "${t.name}" reviews, assign an owner and fix the most repeated complaint.`);
   const used=new Set(),quotes=[];
   for(const t of top){const q=t.items.find(r=>!used.has(r.text)&&r.text.length>25);if(q){used.add(q.text);quotes.push(q.text.split(' ').slice(0,30).join(' '))}}
+  const bro=rows.filter(r=>FEES.brokerage.test(r.text)),broLow=bro.filter(r=>r.rating<=3);
+  const bq=broLow.find(r=>r.text.length>25&&!used.has(r.text));
+  if(bq)quotes[Math.min(quotes.length,2)]=bq.text.split(' ').slice(0,30).join(' ');
   const counts=Object.entries(FEES).map(([n,re])=>[n,rows.filter(r=>re.test(r.text)).length]).sort((a,b)=>b[1]-a[1]);
-  const exit=counts.find(c=>c[0]==='exit load')[1];
-  const issue=`Exit load confusion (${exit} of ${rows.length} reviews mention exit load)`;
+  const issue=`Brokerage charges (${bro.length} of ${rows.length} reviews mention brokerage; ${broLow.length} rated 3 or below)`;
   data={date:today,top_themes:top.map(t=>`${t.name} (${t.items.length})`),identified_fee_issue:issue};
-  $('pulse').value=`Weekly Product Pulse (${today})\n\nTop themes: ${data.top_themes.join('; ')}\n\nUser quotes:\n${quotes.map(q=>'- "'+q+'"').join('\n')}\n\nObservation: ${obs}\nFee signal: ${issue}\n\nActions:\n${actions.slice(0,3).map((a,i)=>i+1+'. '+a).join('\n')}`;
-  $('fee').value=`Understanding exit load\n${BULLETS.map(b=>'- '+b).join('\n')}\n\nSources:\n${LINKS.join('\n')}\nLast checked: 2026-12-28`;
-  $('status').textContent=`${rows.length} reviews analysed. Fee mentions: ${counts.map(c=>c.join(' = ')).join(', ')}.${note}`+(exit===0||counts[0][1]>exit?' WARNING: exit load is not the leading fee signal in this data.':'');
+  $('pulse').value=`Weekly Product Pulse (${today})\n\nTop themes: ${data.top_themes.join('; ')}\n\nUser quotes:\n${quotes.map(q=>'- "'+q+'"').join('\n')}\n\nObservation: ${obs}\nFee signal: ${issue}\n\nActions:\n${[...actions.slice(0,2),'Review how clearly the brokerage breakdown is shown before an order is confirmed.'].map((a,i)=>i+1+'. '+a).join('\n')}`;
+  $('fee').value=`Understanding brokerage on Groww\n${BULLETS.map(b=>'- '+b).join('\n')}\n\nSources:\n${LINKS.join('\n')}\nLast checked: 2026-12-29`;
+  $('status').textContent=`${rows.length} reviews analysed. Fee mentions: ${counts.map(c=>c.join(' = ')).join(', ')}.${note}`+` Data from ${rows.map(r=>r.date).sort()[0]}.`+(counts[0][0]!=='brokerage'?' WARNING: brokerage is not the leading fee signal.':'');
   reset()}catch(e){data=null;gate();$('status').textContent=e.message}}})};
 $('go').onclick=async()=>{$('go').disabled=true;$('result').textContent='Working...';
  try{const r=await fetch($('url').value,{method:'POST',body:JSON.stringify({token:$('token').value,...data,weekly_pulse:$('pulse').value,explanation_bullets:$('fee').value,source_links:LINKS})});
